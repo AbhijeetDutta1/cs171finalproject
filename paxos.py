@@ -283,13 +283,43 @@ class PaxosMixin:
         self.prop = None
 
     def start_accept(self):
-        """Step 4. TODO: set phase to "ACCEPT", accept locally (if allowed by
-        our own promise), broadcast ACCEPT."""
-        self.log(f"TODO start_accept for {self.prop['op']} {self.prop['song']}")
+        """Step 4. Accept locally (if our promise allows it), broadcast ACCEPT."""
+        index = self.prop["index"]
+        ballot = self.prop["ballot"]
+        op = self.prop["op"]
+        song = self.prop["song"]
+
+        self.prop["phase"] = "ACCEPT"
+
+        if ballot >= self.get_promise(index):
+            self.promise[index] = ballot
+            self.accept_num[index] = ballot
+            self.accept_val[index] = (op, song)
+            self.prop["accepteds"].add(self.id)
+
+        self.log(f"ACCEPT ballot={ballot} index={index} for {op} {song}")
+        self.broadcast("ACCEPT", ballot=ballot, index=index, op=op, song=song)
 
     def handle_accepted(self, msg: dict):
-        """Step 6. TODO: count ACCEPTEDs; at ACCEPT_QUORUM broadcast DECIDE (and commit locally)."""
-        pass
+        """Step 6. Count ACCEPTEDs; at ACCEPT_QUORUM commit and broadcast DECIDE."""
+        index = msg["index"]
+        ballot = self.note_ballot(index, msg["ballot"])
+
+        if self.prop is None:
+            return
+        if index != self.prop["index"] or ballot != self.prop["ballot"]:
+            return
+        if self.prop["phase"] != "ACCEPT":
+            return
+
+        self.prop["accepteds"].add(msg["sender"])
+
+        if len(self.prop["accepteds"]) >= ACCEPT_QUORUM:
+            op = self.prop["op"]
+            song = self.prop["song"]
+            self.commit(index, op, song)
+            self.broadcast("DECIDE", ballot=ballot, index=index, op=op, song=song)
+            self.prop = None
 
     # ---------------- acceptor side ----------------
     def handle_prepare(self, msg: dict):
@@ -325,20 +355,51 @@ class PaxosMixin:
                   op=op, song=song, vote=my_vote)
 
     def handle_accept(self, msg: dict):
-        """Step 5. TODO: accept and reply ACCEPTED unless you promised a higher ballot."""
-        pass
+        """Step 5. Accept and reply ACCEPTED unless we promised a higher ballot."""
+        index = msg["index"]
+        ballot = self.note_ballot(index, msg["ballot"])
+
+        if ballot < self.get_promise(index):
+            return  # promised a higher ballot: ignore
+
+        self.promise[index] = ballot
+        self.accept_num[index] = ballot
+        self.accept_val[index] = (msg["op"], msg["song"])
+
+        self.send(msg["sender"], "ACCEPTED", ballot=ballot, index=index,
+                  op=msg["op"], song=msg["song"])
 
     # ---------------- learner side ----------------
     def handle_decide(self, msg: dict):
-        """TODO: self.commit(index, op, song). Also a good place to notice you're behind."""
-        pass
+        """Commit the decided entry. If we were proposing at this index, we lost it."""
+        index = msg["index"]
+        self.note_ballot(index, msg["ballot"])
+        self.commit(index, msg["op"], msg["song"])
+
+        if self.prop is not None and self.prop["index"] == index:
+            self.prop = None
+
+        # A gap below this index means we missed some decisions.
+        if self.state.applied < index:
+            self.request_catchup()
 
     # ---------------- recovery / catch-up ----------------
-    def handle_resumed(self, msg: dict):
-        """Called on this node right after `make resume`.
+    def request_catchup(self):
+        """Ask everyone for decided entries from our first missing index on."""
+        self.broadcast("CATCHUP_REQUEST", from_index=self.state.applied)
 
-        TODO: design your catch-up mechanism (e.g. ask peers for log
-        entries you're missing). Add handle_<your_type> methods for any
-        new message types it needs.
-        """
-        pass
+    def handle_resumed(self, msg: dict):
+        """Called right after `make resume`: we may have missed decisions."""
+        self.request_catchup()
+
+    def handle_catchup_request(self, msg: dict):
+        """Send back every decided entry at or after from_index."""
+        entries = [[i, op, song] for i, (op, song) in self.state.decided.items()
+                   if i >= msg["from_index"]]
+        if entries:
+            self.send(msg["sender"], "CATCHUP_REPLY", entries=entries)
+
+    def handle_catchup_reply(self, msg: dict):
+        """Commit the entries we were missing (duplicates are ignored)."""
+        for index, op, song in msg["entries"]:
+            self.commit(index, op, song)

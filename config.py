@@ -13,8 +13,8 @@ def port_of(k: int) -> int:
 
 # Artificial network delay (seconds) applied to every peer message.
 # Override for quick local testing, e.g.  DELAY_MIN=0 DELAY_MAX=0 make start
-DELAY_MIN = float(os.environ.get("DELAY_MIN", 3.0))
-DELAY_MAX = float(os.environ.get("DELAY_MAX", 6.0))
+DELAY_MIN = float(os.environ.get("DELAY_MIN", 2.0))
+DELAY_MAX = float(os.environ.get("DELAY_MAX", 3.0))
 
 # Quorum sizes from the spec (all counts include the proposer itself).
 PREPARE_QUORUM = 2     # PROMISEs needed  (> 1/3 of nodes)
