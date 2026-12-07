@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+playlist_*.txt
+changes_*.log
+messages_*.log
+node_*.out
+.pids
