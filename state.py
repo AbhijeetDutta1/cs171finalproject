@@ -1,4 +1,4 @@
-"""Local replica state: the change log and the playlist built from it."""
+# change log + playlist for one node, and writing the output files
 import os
 
 from config import OUTPUT_DIR
@@ -9,7 +9,7 @@ class ReplicaState:
     def __init__(self, k: int):
         self.k = k
         self.decided = {}      # log index -> (op, song)
-        self.applied = 0       # entries 0..applied-1 have been applied to the playlist
+        self.applied = 0       # how many entries are applied to the playlist so far
         self.playlist = set()
         self.write_files()
 
@@ -20,14 +20,12 @@ class ReplicaState:
         return i
 
     def can_apply(self, op: str, song: int) -> bool:
-        """ADD only if absent, DELETE only if present."""
         if op == ADD:
             return song not in self.playlist
         return song in self.playlist
 
     def record_decision(self, index: int, op: str, song: int) -> bool:
-        """Store a decided entry (returns True if new). The playlist is built strictly
-        in log order, so an entry waits until every index below it is decided."""
+        # returns False if we already had it. playlist only applies entries in order, no gaps
         if index in self.decided:
             if self.decided[index] != (op, song):
                 print(f"!!! SAFETY VIOLATION at index {index}: "

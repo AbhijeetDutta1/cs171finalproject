@@ -1,4 +1,4 @@
-"""Preferences: person k's opinion of a song is the k-th digit from the left."""
+# likes/dislikes, person k looks at the k-th digit of the song
 ADD, DELETE = "ADD", "DELETE"
 
 
@@ -8,10 +8,10 @@ def preference(k: int, song: int) -> str:
 
 
 def can_propose(k: int, song: int, op: str) -> bool:
-    """LIKE may only propose ADD, DISLIKE only DELETE, INDIFFERENT nothing."""
+    # like -> add only, dislike -> delete only, indifferent -> can't propose
     return (preference(k, song), op) in (("LIKE", ADD), ("DISLIKE", DELETE))
 
 
 def vote(k: int, song: int, op: str) -> bool:
-    """YES (True) if k would propose this op itself, or doesn't care."""
+    # yes if we'd propose it ourselves, or if we don't care
     return preference(k, song) == "INDIFFERENT" or can_propose(k, song, op)

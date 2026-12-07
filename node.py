@@ -1,9 +1,5 @@
-"""One student process.   Usage: python3 node.py <k>
-
-Every peer message, CLI command and timer becomes an event dict with a "type"
-field on one queue. A single loop pops events and calls handle_<type>(event),
-so all Paxos handlers run one at a time on one thread (no locks needed).
-"""
+# one student process, run with: python3 node.py <k>
+# everything (messages, commands, timers) goes on one queue so handlers run one at a time
 import queue
 import sys
 import threading
@@ -35,7 +31,7 @@ class Node(PaxosMixin):
             except Exception:
                 traceback.print_exc()
 
-    # ---------- CLI commands (called on a network thread) ----------
+    # commands from cli.py
     def on_control(self, msg: dict):
         if msg["cmd"] == "pause":
             self.net.paused = True
@@ -48,7 +44,7 @@ class Node(PaxosMixin):
             self.events.put({"type": "PROPOSE", "op": msg["op"], "song": msg["song"]})
 
     def handle_propose(self, ev: dict):
-        """propose_song(k, song, op): local checks from the spec, then Paxos."""
+        # check the song is valid and we're allowed to propose it, then start paxos
         op, song = ev["op"], ev["song"]
         if not 10000 <= song <= 99999:
             self.log(f"{song} is not a 5-digit song")
@@ -60,7 +56,7 @@ class Node(PaxosMixin):
             self.log(f"proposing {op} {song}")
             self.start_proposal(op, song)
 
-    # ---------- helpers used by paxos.py ----------
+    # helpers for paxos.py
     def send(self, to: int, msg_type: str, **fields):
         self.net.send(to, {"type": msg_type, **fields})
 
@@ -68,7 +64,7 @@ class Node(PaxosMixin):
         self.net.broadcast({"type": msg_type, **fields})
 
     def schedule(self, delay: float, event: dict):
-        """Put `event` on the queue after `delay` seconds."""
+        # put event on the queue after delay seconds (used for timeouts)
         t = threading.Timer(delay, self.events.put, args=[event])
         t.daemon = True
         t.start()
