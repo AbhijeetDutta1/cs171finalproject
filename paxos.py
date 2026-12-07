@@ -52,6 +52,7 @@ class PaxosMixin:
             self.log(f"busy with index {self.prop['index']}; ignoring {op} {song}")
             return
         i = self.state.next_undecided_index()
+        # ballot is (counter, node id) so two nodes never pick the same one
         b = (self.max_seen.get(i, NO_BALLOT)[0] + 1, self.id)
         self.max_seen[i] = b
         self.promised[i] = b      # promise to ourselves

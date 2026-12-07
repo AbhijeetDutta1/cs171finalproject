@@ -70,10 +70,12 @@ class Network:
 
     # messages_k.log
     def _log(self, arrow: str, peer: int, msg: dict):
-        # looks like: 2 <-- 1: VOTE_REQUEST ballot_num=(1,1) log_index=0 O=ADD 12121
-        fields = " ".join(f"{key}={_fmt(key, v)}" for key, v in msg.items()
-                          if key not in ("kind", "sender", "type"))
-        line = f"{self.k} {arrow} {peer}: {msg['type']} {fields}  [{time.strftime('%H:%M:%S')}]\n"
+        # looks like: 2 <-- 1: VOTE_REQUEST    ballot_num=(1,1) log_index=0      O=add 12121
+        line = f"{self.k} {arrow} {peer}: {msg['type']:<15}"
+        for key, v in msg.items():
+            if key not in ("kind", "sender", "type"):
+                line += f" {key + '=' + _fmt(key, v):<18}"
+        line = line.rstrip() + "\n"
         with self._log_lock, open(self._log_path, "a") as f:
             f.write(line)
 
@@ -85,7 +87,7 @@ def _fmt(key, v):
     if key in ("ballot_num", "accept_num"):
         return f"({v[0]},{v[1]})"
     if key in ("O", "accept_op"):
-        return f"{v[0]} {v[1]}"
+        return f"{v[0].lower()} {v[1]}"
     if key == "vote":
         return "YES" if v else "NO"
     return json.dumps(v, separators=(",", ":"))
